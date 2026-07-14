@@ -2,13 +2,15 @@ import '../core/api_client.dart';
 import '../models/attendance.dart';
 
 class AttendanceService {
-  static Future<Attendance?> getToday(int employeeId) async {
+  /// Trả về tất cả các ca chấm công trong ngày hôm nay (hỗ trợ nhiều ca/ngày).
+  static Future<List<Attendance>> getTodayShifts(int employeeId) async {
     final today = DateTime.now().toIso8601String().substring(0, 10);
     final res = await ApiClient.get(
       '/hrm/attendances/employee/$employeeId?from=$today&to=$today',
     );
     final list = (res as List).map((e) => Attendance.fromJson(e)).toList();
-    return list.isNotEmpty ? list.first : null;
+    list.sort((a, b) => (a.checkIn ?? '').compareTo(b.checkIn ?? ''));
+    return list;
   }
 
   static Future<List<Attendance>> getHistory(int employeeId, {int days = 30}) async {
@@ -19,6 +21,17 @@ class AttendanceService {
     final list = (res as List).map((e) => Attendance.fromJson(e)).toList();
     list.sort((a, b) => (b.attendanceDate ?? '').compareTo(a.attendanceDate ?? ''));
     return list;
+  }
+
+  static Future<List<Attendance>> getByMonth(int employeeId, int month, int year) async {
+    final from = DateTime(year, month, 1);
+    final lastDay = DateTime(year, month + 1, 0);
+    final today = DateTime.now();
+    final to = lastDay.isAfter(today) ? today : lastDay;
+    final fromStr = from.toIso8601String().substring(0, 10);
+    final toStr   = to.toIso8601String().substring(0, 10);
+    final res  = await ApiClient.get('/hrm/attendances/employee/$employeeId?from=$fromStr&to=$toStr');
+    return (res as List).map((e) => Attendance.fromJson(e)).toList();
   }
 
   static Future<Map<String, dynamic>?> getMonthlySummary(int employeeId, int month, int year) async {

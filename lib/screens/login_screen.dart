@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/attendance_provider.dart';
+import '../providers/app_settings_provider.dart';
 import '../core/theme.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -26,16 +27,30 @@ class _LoginScreenState extends State<LoginScreen> {
     if (_userCtrl.text.trim().isEmpty || _passCtrl.text.isEmpty) return;
     final auth = context.read<AuthProvider>();
     final ok   = await auth.login(_userCtrl.text.trim(), _passCtrl.text);
-    if (ok && mounted) {
+    if (!mounted) return;
+    if (ok) {
       final prov = context.read<AttendanceProvider>();
       prov.employee = auth.employee;
       await prov.load();
       prov.loadSensorData();
+    } else if (auth.error != null) {
+      _showSnack(auth.error!);
     }
+  }
+
+  void _showSnack(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(msg),
+      backgroundColor: Colors.red.shade700,
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      margin: const EdgeInsets.all(12),
+    ));
   }
 
   @override
   Widget build(BuildContext context) {
+    context.watch<AppSettingsProvider>();
     final auth = context.watch<AuthProvider>();
     return Scaffold(
       backgroundColor: AppTheme.bg,
@@ -57,14 +72,14 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: const Icon(Icons.fingerprint, size: 46, color: AppTheme.accent),
                 ),
                 const SizedBox(height: 20),
-                const Text(
+                Text(
                   'Chấm Công',
-                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 0.5),
+                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppTheme.text, letterSpacing: 0.5),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   'Đăng nhập để tiếp tục',
-                  style: TextStyle(fontSize: 13, color: Colors.white.withOpacity(0.45)),
+                  style: TextStyle(fontSize: 13, color: AppTheme.text.withOpacity(0.45)),
                 ),
                 const SizedBox(height: 40),
 
@@ -86,34 +101,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   onSubmitted: (_) => _login(),
                   suffix: IconButton(
                     icon: Icon(_obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-                        size: 20, color: Colors.white38),
+                        size: 20, color: AppTheme.text.withOpacity(0.38)),
                     onPressed: () => setState(() => _obscure = !_obscure),
                   ),
                 ),
                 const SizedBox(height: 24),
-
-                // Error
-                if (auth.error != null) ...[
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: Colors.red.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.red.withOpacity(0.3)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.error_outline, color: Colors.redAccent, size: 16),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(auth.error!,
-                              style: const TextStyle(color: Colors.redAccent, fontSize: 13)),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
 
                 // Login button
                 SizedBox(
@@ -139,7 +131,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 32),
                 Text(
                   'Liên hệ admin nếu quên mật khẩu',
-                  style: TextStyle(fontSize: 12, color: Colors.white.withOpacity(0.3)),
+                  style: TextStyle(fontSize: 12, color: AppTheme.text.withOpacity(0.3)),
                 ),
               ],
             ),
@@ -161,22 +153,22 @@ class _LoginScreenState extends State<LoginScreen> {
         controller: controller,
         obscureText: obscure,
         onSubmitted: onSubmitted,
-        style: const TextStyle(color: Colors.white, fontSize: 14),
+        style: TextStyle(color: AppTheme.text, fontSize: 14),
         decoration: InputDecoration(
           hintText: hint,
-          hintStyle: TextStyle(color: Colors.white.withOpacity(0.3), fontSize: 14),
-          prefixIcon: Icon(icon, color: Colors.white38, size: 20),
+          hintStyle: TextStyle(color: AppTheme.text.withOpacity(0.3), fontSize: 14),
+          prefixIcon: Icon(icon, color: AppTheme.text.withOpacity(0.38), size: 20),
           suffixIcon: suffix,
           filled: true,
           fillColor: AppTheme.surface,
           contentPadding: const EdgeInsets.symmetric(vertical: 16),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: Colors.white.withOpacity(0.08)),
+            borderSide: BorderSide(color: AppTheme.border),
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide(color: Colors.white.withOpacity(0.08)),
+            borderSide: BorderSide(color: AppTheme.border),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),

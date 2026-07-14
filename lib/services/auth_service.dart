@@ -37,6 +37,19 @@ class AuthService {
     return Employee.fromJson(jsonDecode(raw) as Map<String, dynamic>);
   }
 
+  /// Lấy lại thông tin nhân viên mới nhất từ server (chi nhánh, SSID, bán kính GPS...)
+  /// và cập nhật cache — dùng để đồng bộ khi admin thay đổi cấu hình chi nhánh
+  /// mà không cần người dùng đăng xuất/đăng nhập lại.
+  static Future<Employee?> refreshEmployee() async {
+    final prefs  = await SharedPreferences.getInstance();
+    final userId = prefs.getInt(AppConstants.userIdKey);
+    if (userId == null) return null;
+    final empRes   = await ApiClient.get('/hrm/employees/by-user/$userId');
+    final employee = Employee.fromJson(empRes as Map<String, dynamic>);
+    await prefs.setString(AppConstants.userKey, jsonEncode(employee.toJson()));
+    return employee;
+  }
+
   static Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(AppConstants.tokenKey);

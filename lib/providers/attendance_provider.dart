@@ -7,10 +7,13 @@ import '../services/wifi_service.dart';
 
 class AttendanceProvider extends ChangeNotifier {
   Employee? employee;
-  Attendance? todayAttendance;
+  /// Tất cả các ca chấm công trong hôm nay (hỗ trợ nhiều ca/ngày).
+  List<Attendance> todayShifts = [];
   List<Attendance> history = [];
+  List<Attendance> monthAttendances = [];
   Map<String, dynamic>? monthlySummary;
   bool isLoading = false;
+  bool isLoadingMonth = false;
   bool isCheckingIn = false;
   bool isCheckingOut = false;
   String? error;
@@ -22,11 +25,23 @@ class AttendanceProvider extends ChangeNotifier {
   double? currentLat;
   double? currentLng;
 
+  /// Ca đang mở (đã check-in nhưng chưa check-out), null nếu không có ca nào đang chạy.
+  Attendance? get activeShift {
+    for (final a in todayShifts) {
+      if (a.hasCheckedIn && !a.hasCheckedOut) return a;
+    }
+    return null;
+  }
+
+  /// Tổng số giờ làm cộng dồn của tất cả các ca hôm nay.
+  double get todayWorkedHours =>
+      todayShifts.fold(0.0, (sum, a) => sum + (a.workedHours ?? 0));
+
   Future<void> load() async {
     if (employee == null) return;
     isLoading = true; error = null; notifyListeners();
     try {
-      todayAttendance = await AttendanceService.getToday(employee!.id);
+      todayShifts = await AttendanceService.getTodayShifts(employee!.id);
     } catch (e) {
       error = _parseError(e);
     } finally {
@@ -72,22 +87,38 @@ class AttendanceProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> checkIn() async {
+  Future<void> loadMonthAttendances({int? month, int? year}) async {
     if (employee == null) return;
+    final now = DateTime.now();
+    isLoadingMonth = true; notifyListeners();
+    try {
+      monthAttendances = await AttendanceService.getByMonth(
+        employee!.id, month ?? now.month, year ?? now.year,
+      );
+    } catch (e) {
+      error = _parseError(e);
+    } finally {
+      isLoadingMonth = false; notifyListeners();
+    }
+  }
+
+  Future<void> checkIn() async {
+    if (employee == null || activeShift != null) return;
     isCheckingIn = true; error = null; successMessage = null; notifyListeners();
     try {
       final ssid  = await WifiService.getCurrentSsid();
       final bssid = await WifiService.getCurrentBssid();
       final pos   = await _getPosition();
 
-      todayAttendance = await AttendanceService.checkIn(
+      final shift = await AttendanceService.checkIn(
         employee!.id,
         latitude:  pos?.latitude,
         longitude: pos?.longitude,
         ssid:      ssid,
         bssid:     bssid,
       );
-      successMessage = 'Check-in thành công lúc ${todayAttendance!.checkInDisplay}';
+      todayShifts = [...todayShifts, shift];
+      successMessage = 'Check-in thành công lúc ${shift.checkInDisplay}';
     } catch (e) {
       error = _parseError(e);
     } finally {
@@ -96,11 +127,14 @@ class AttendanceProvider extends ChangeNotifier {
   }
 
   Future<void> checkOut() async {
-    if (employee == null || todayAttendance == null) return;
+    if (employee == null || activeShift == null) return;
     isCheckingOut = true; error = null; successMessage = null; notifyListeners();
     try {
-      todayAttendance = await AttendanceService.checkOut(todayAttendance!.id);
-      successMessage = 'Check-out thành công lúc ${todayAttendance!.checkOutDisplay}';
+      final updated = await AttendanceService.checkOut(employee!.id);
+      todayShifts = [
+        for (final a in todayShifts) a.id == updated.id ? updated : a,
+      ];
+      successMessage = 'Check-out thành công lúc ${updated.checkOutDisplay}';
     } catch (e) {
       error = _parseError(e);
     } finally {
